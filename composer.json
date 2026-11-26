@@ -1,0 +1,29 @@
+{
+  "name": "baseos/connect-laravel",
+  "description": "Kết nối website Laravel với Base OS trong một lệnh — nhận bài, ký HMAC, lưu Eloquent.",
+  "type": "library",
+  "version": "1.0.0",
+  "license": "MIT",
+  "keywords": ["baseos", "connect", "laravel", "hmac", "cms"],
+  "require": {
+    "php": "^8.2",
+    "illuminate/support": "^11.0|^12.0",
+    "illuminate/http": "^11.0|^12.0",
+    "illuminate/console": "^11.0|^12.0",
+    "illuminate/database": "^11.0|^12.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "BaseOS\\Connect\\": "src/"
+    }
+  },
+  "extra": {
+    "laravel": {
+      "providers": [
+        "BaseOS\\Connect\\ConnectServiceProvider"
+      ]
+    }
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}
