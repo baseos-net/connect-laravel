@@ -52,10 +52,19 @@ final class Client
             return ['state' => 'approved', 'credentials' => (array) $res->json()];
         }
 
+        // 5xx / HTML proxy (Cloudflare…) — coi như tạm lỗi, CLI tiếp tục chờ thay vì dừng ngay.
+        if ($res->serverError() || $res->status() === 0) {
+            return [
+                'state' => 'slow_down',
+                'interval' => 5,
+                'message' => (string) ($res->json('error.message') ?? $res->json('message') ?? ('HTTP '.$res->status())),
+            ];
+        }
+
         return [
             'state' => (string) $res->json('error.code', 'error'),
             'interval' => (int) $res->json('error.interval', 3),
-            'message' => (string) $res->json('error.message', 'HTTP '.$res->status()),
+            'message' => (string) ($res->json('error.message') ?? $res->json('message') ?? ('HTTP '.$res->status())),
         ];
     }
 
