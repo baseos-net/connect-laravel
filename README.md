@@ -1,43 +1,95 @@
 # baseos/connect-laravel
 
-Kết nối website Laravel với **Base OS** — bài duyệt xong tự đăng lên website.
+<p align="center">
+  <strong>BaseOS Connect for Laravel</strong><br/>
+  <em>One command. Content approved in BaseOS appears on your site.</em>
+</p>
 
-## Hai bước
+<p align="center">
+  <a href="https://baseos.net/connect">Docs</a> ·
+  <a href="https://github.com/baseos-net/connect-laravel">GitHub</a> ·
+  <a href="https://github.com/baseos-net/connect-spec">Protocol 2.1</a>
+</p>
+
+---
+
+### English
+
+Connect a Laravel site to **[BaseOS](https://baseos.net)** so approved articles publish automatically — HMAC-signed commands, no shared passwords in the browser.
+
+#### Quick start
 
 ```bash
 composer require baseos/connect-laravel
 php artisan baseos:connect
 ```
 
-Lệnh in một liên kết (và tự mở trình duyệt nếu có). Bấm **Cho phép kết nối** trên Base OS —
-lệnh tự nhận khóa, ghi vào `.env` và báo Base OS. Không cần chép mã hay khóa.
+1. The CLI opens BaseOS (or prints a link).
+2. Click **Allow connection**.
+3. Credentials are written to `.env` — you never copy a secret.
 
-Chọn nơi lưu bài (một dòng `.env`):
+Point posts at your model:
 
 ```dotenv
 BASEOS_CONNECT_MODEL="App\Models\Post"
 ```
 
-Package chỉ ghi các cột có thật trong bảng (`title`, `slug`, `content`, `excerpt`, `meta_title`,
-`meta_description`, `thumbnail`, `status`, `published_at`, `baseos_content_id`). Đổi ánh xạ:
-`php artisan baseos:install` → `config/baseos-connect.php`.
+Only real table columns are written (`title`, `slug`, `content`, …). Map fields in `config/baseos-connect.php` (`php artisan baseos:install`).
 
-Tự xử lý thay vì Eloquent: lắng nghe `BaseOS\Connect\Events\ContentReceived` và gán `$event->result`,
-hoặc đặt `BASEOS_CONNECT_HANDLER` là class implements `BaseOS\Connect\Contracts\ContentHandler`.
+| Command | Purpose |
+|---------|---------|
+| `baseos:connect` | One-click device flow (`--site=`, `--api=`) |
+| `baseos:pair XXXX-XXXX` | Manual pairing fallback |
+| `baseos:doctor` | Health check |
+| `baseos:install` | Publish config |
 
-## Lệnh
+**Security:** BaseOS calls `POST {APP_URL}/baseos/commands` (Standard Webhooks HMAC). Sites can only pair to a BaseOS project that owns the same domain.
+
+Custom storage: listen for `BaseOS\Connect\Events\ContentReceived`, or set `BASEOS_CONNECT_HANDLER`.
+
+---
+
+### Tiếng Việt
+
+Kết nối website Laravel với **[BaseOS](https://baseos.net)** — bài duyệt xong tự đăng lên site. Lệnh ký HMAC; không chép khóa qua trình duyệt.
+
+#### Bắt đầu nhanh
+
+```bash
+composer require baseos/connect-laravel
+php artisan baseos:connect
+```
+
+1. Lệnh mở BaseOS (hoặc in link).
+2. Bấm **Cho phép kết nối**.
+3. Khóa ghi vào `.env` — không cần dán tay.
+
+Chọn model lưu bài:
+
+```dotenv
+BASEOS_CONNECT_MODEL="App\Models\Post"
+```
+
+Package chỉ ghi cột có thật. Đổi ánh xạ: `php artisan baseos:install`.
 
 | Lệnh | Việc |
 |------|------|
-| `baseos:connect` | Kết nối một lần bấm (device flow) — `--site=` nếu APP_URL chưa đúng, `--api=` cho máy chủ khác |
-| `baseos:pair XXXX-XXXX` | Dự phòng: ghép bằng mã tạo trên Base OS |
-| `baseos:doctor` | Kiểm tra kết nối |
-| `baseos:install` | Xuất file cấu hình (tùy chọn) |
+| `baseos:connect` | Kết nối một chạm |
+| `baseos:pair XXXX-XXXX` | Ghép bằng mã (dự phòng) |
+| `baseos:doctor` | Kiểm tra |
+| `baseos:install` | Xuất cấu hình |
 
-## Bảo mật
+**Bảo mật:** BaseOS gọi `POST {APP_URL}/baseos/commands` (HMAC). Website chỉ ghép được dự án sở hữu đúng tên miền.
 
-- Base OS gọi `POST {APP_URL}/baseos/commands`, ký Standard Webhooks HMAC — route không qua CSRF/session.
-- Website chỉ ghép được vào dự án Base OS có cùng tên miền (tên miền con → bản thử).
-- Mã thiết bị sống 15 phút, dùng một lần; khóa bí mật chỉ trả về cho lệnh đang chờ.
+Tự xử lý: event `ContentReceived` hoặc `BASEOS_CONNECT_HANDLER`.
 
-Cùng hợp đồng với `packages/connect-spec` — không tách logic HMAC / ghép nối.
+---
+
+### Links
+
+| | |
+|--|--|
+| Packagist | `baseos/connect-laravel` |
+| Source | https://github.com/baseos-net/connect-laravel |
+| Org | https://github.com/baseos-net |
+| Protocol | https://github.com/baseos-net/connect-spec |

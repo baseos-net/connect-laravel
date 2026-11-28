@@ -1,16 +1,28 @@
 {
   "name": "baseos/connect-laravel",
-  "description": "Kết nối website Laravel với Base OS trong một lệnh — nhận bài, ký HMAC, lưu Eloquent.",
+  "description": "BaseOS Connect for Laravel — one-command pairing, HMAC receiver, Eloquent publisher.",
   "type": "library",
   "version": "1.0.0",
   "license": "MIT",
-  "keywords": ["baseos", "connect", "laravel", "hmac", "cms"],
+  "homepage": "https://baseos.net/connect",
+  "support": {
+    "docs": "https://baseos.net/connect",
+    "source": "https://github.com/baseos-net/connect-laravel",
+    "issues": "https://github.com/baseos-net/connect-laravel/issues"
+  },
+  "authors": [
+    {
+      "name": "BaseOS",
+      "homepage": "https://baseos.net"
+    }
+  ],
+  "keywords": ["baseos", "connect", "laravel", "hmac", "cms", "seo"],
   "require": {
     "php": "^8.2",
-    "illuminate/support": "^11.0|^12.0",
-    "illuminate/http": "^11.0|^12.0",
-    "illuminate/console": "^11.0|^12.0",
-    "illuminate/database": "^11.0|^12.0"
+    "illuminate/support": "^11.0|^12.0|^13.0",
+    "illuminate/http": "^11.0|^12.0|^13.0",
+    "illuminate/console": "^11.0|^12.0|^13.0",
+    "illuminate/database": "^11.0|^12.0|^13.0"
   },
   "autoload": {
     "psr-4": {
@@ -24,6 +36,7 @@
       ]
     }
   },
+  "repositories": [],
   "minimum-stability": "stable",
   "prefer-stable": true
 }

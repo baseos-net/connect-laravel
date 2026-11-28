@@ -19,7 +19,10 @@ class ReceiverController
             'flavor' => 'laravel',
             'receiver_version' => Client::VERSION,
             'protocol_supported' => ['2.1', '2.0'],
-            'features' => ['post.upsert', 'post.set_state', 'post.fetch'],
+            'features' => [
+                'post.upsert', 'post.set_state', 'post.fetch', 'post.find',
+                'site.resolve_url', 'connection.rotate', 'fields_mask',
+            ],
             'time' => now()->toIso8601String(),
         ]);
     }
@@ -48,6 +51,15 @@ class ReceiverController
                 'post.upsert' => $handler->upsert($data),
                 'post.set_state' => $handler->setState((string) ($data['remote_id'] ?? ''), (string) ($data['state'] ?? 'draft')),
                 'post.fetch' => $handler->fetch((string) ($data['remote_id'] ?? '')),
+                'post.find' => method_exists($handler, 'find')
+                    ? $handler->find($data)
+                    : throw new ReceiverException('protocol.unsupported_command', 'Handler không hỗ trợ post.find.'),
+                'site.resolve_url' => method_exists($handler, 'resolveUrl')
+                    ? $handler->resolveUrl($data)
+                    : throw new ReceiverException('protocol.unsupported_command', 'Handler không hỗ trợ site.resolve_url.'),
+                'connection.rotate' => method_exists($handler, 'rotateSecret')
+                    ? $handler->rotateSecret($data)
+                    : $this->rotateInMemory($data),
                 default => throw new ReceiverException('protocol.unsupported_command', 'Lệnh không hỗ trợ: '.$type),
             };
             $response = ['id' => $id, 'ok' => true, 'result' => $result];
@@ -67,5 +79,17 @@ class ReceiverController
         }
 
         return response()->json($response);
+    }
+
+    /** @param  array<string, mixed>  $data */
+    protected function rotateInMemory(array $data): array
+    {
+        $new = (string) ($data['new_secret'] ?? '');
+        if ($new === '' || strlen($new) < 16) {
+            throw new ReceiverException('post.invalid', 'new_secret không hợp lệ.');
+        }
+        config(['baseos-connect.secret' => $new]);
+
+        return ['ok' => true, 'rotated' => true, 'persisted' => false];
     }
 }

@@ -7,11 +7,14 @@ namespace BaseOS\Connect\Contracts;
  *
  * Mỗi hàm trả snapshot: remote_id, url, status (published|draft|trashed), content_id?, modified_at?.
  * Ném \BaseOS\Connect\Exceptions\ReceiverException để báo lỗi có mã cho Base OS.
+ *
+ * Phương thức find / resolveUrl / rotateSecret là 2.1 — implement optional (ReceiverController
+ * kiểm method_exists). EloquentContentHandler có đủ.
  */
 interface ContentHandler
 {
     /**
-     * @param  array<string, mixed>  $data  {remote_id?, state, content: {content_id, title, slug, body_html, excerpt, seo, taxonomy, featured_media, revision, content_hash}}
+     * @param  array<string, mixed>  $data  {remote_id?, state, content, fields_mask?, options?}
      * @return array<string, mixed>
      */
     public function upsert(array $data): array;

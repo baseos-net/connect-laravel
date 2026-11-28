@@ -30,6 +30,14 @@ return [
             'seo.description' => 'meta_description',
             'featured_media.url' => 'thumbnail',
         ],
+        // Giá trị cố định ghi mọi bài (vd. source=baseos) — không ghi đè map/content.
+        'constants' => [
+            // 'source' => 'baseos',
+        ],
+        // Scope tenant / multi-site (WHERE khi find/resolve + ghi khi upsert).
+        'scope' => [
+            // 'site_id' => 1,
+        ],
         'status' => [
             'column' => 'status',
             'published' => 'published',
