@@ -17,6 +17,12 @@
 
 Connect a Laravel site to **[BaseOS](https://baseos.net)** so approved articles publish automatically — HMAC-signed commands, no shared passwords in the browser.
 
+#### Requirements
+
+- PHP **8.2+**
+- Laravel **11 / 12 / 13**
+- Composer **2.2+** (`composer --version`) — Laravel 13 needs `composer-runtime-api ^2.2`. Composer 2.0.x fails with that error; upgrade first: `sudo composer self-update --2`
+
 #### Quick start
 
 ```bash
@@ -28,11 +34,13 @@ php artisan baseos:connect
 2. Click **Allow connection**.
 3. Credentials are written to `.env` — you never copy a secret.
 
-Point posts at your model:
+Point posts at your model (**always quote** — unquoted `\` breaks dotenv and the whole site returns HTTP 500):
 
 ```dotenv
-BASEOS_CONNECT_MODEL="App\Models\Post"
+BASEOS_CONNECT_MODEL="App\\Models\\Post"
 ```
+
+`GET /baseos/health` and `site.health` may include `warnings[]` (`config.not_paired`, `config.model_missing`) so BaseOS can show a fix instead of a generic error. `EnvWriter` quotes values with `\`.
 
 Only real table columns are written (`title`, `slug`, `content`, …). Map fields in `config/baseos-connect.php` (`php artisan baseos:install`).
 
@@ -53,6 +61,12 @@ Custom storage: listen for `BaseOS\Connect\Events\ContentReceived`, or set `BASE
 
 Kết nối website Laravel với **[BaseOS](https://baseos.net)** — bài duyệt xong tự đăng lên site. Lệnh ký HMAC; không chép khóa qua trình duyệt.
 
+#### Yêu cầu
+
+- PHP **8.2+**
+- Laravel **11 / 12 / 13**
+- Composer **2.2+** (`composer --version`) — Laravel 13 cần `composer-runtime-api ^2.2`. Composer 2.0.x sẽ báo lỗi đó; nâng trước: `sudo composer self-update --2`
+
 #### Bắt đầu nhanh
 
 ```bash
@@ -64,13 +78,13 @@ php artisan baseos:connect
 2. Bấm **Cho phép kết nối**.
 3. Khóa ghi vào `.env` — không cần dán tay.
 
-Chọn model lưu bài:
+Chọn model lưu bài (**bắt buộc quote** — thiếu ngoặc kép làm site HTTP 500):
 
 ```dotenv
-BASEOS_CONNECT_MODEL="App\Models\Post"
+BASEOS_CONNECT_MODEL="App\\Models\\Post"
 ```
 
-Package chỉ ghi cột có thật. Đổi ánh xạ: `php artisan baseos:install`.
+`/baseos/health` có thể trả `warnings[]` để BaseOS hiện cách sửa. Package chỉ ghi cột có thật. Đổi ánh xạ: `php artisan baseos:install`.
 
 | Lệnh | Việc |
 |------|------|

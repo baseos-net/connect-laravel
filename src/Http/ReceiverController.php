@@ -13,9 +13,36 @@ class ReceiverController
 {
     public function health(): JsonResponse
     {
+        $connected = filled(config('baseos-connect.connection_id'));
+        $model = (string) config('baseos-connect.eloquent.model');
+        $warnings = [];
+        if (! $connected) {
+            $warnings[] = [
+                'code' => 'config.not_paired',
+                'message' => 'Receiver chạy nhưng website chưa ghép với Base OS.',
+                'hint' => 'Chạy php artisan baseos:connect (hoặc baseos:pair) rồi deploy lại.',
+                'fix' => null,
+            ];
+        }
+        if ($model === '') {
+            $warnings[] = [
+                'code' => 'config.model_missing',
+                'message' => 'Chưa đặt BASEOS_CONNECT_MODEL — bài chỉ phát event ContentReceived.',
+                'hint' => 'Thêm vào .env rồi php artisan config:clear.',
+                'fix' => 'BASEOS_CONNECT_MODEL="App\\\\Models\\\\Article"',
+            ];
+        } elseif (! class_exists($model)) {
+            $warnings[] = [
+                'code' => 'config.model_missing',
+                'message' => 'BASEOS_CONNECT_MODEL không trỏ tới class tồn tại: '.$model,
+                'hint' => 'Đặt đúng tên model Eloquent trên website, nhớ quote và \\\\ trong .env.',
+                'fix' => 'BASEOS_CONNECT_MODEL="App\\\\Models\\\\Article"',
+            ];
+        }
+
         return response()->json([
-            'ok' => filled(config('baseos-connect.connection_id')),
-            'connected' => filled(config('baseos-connect.connection_id')),
+            'ok' => $connected,
+            'connected' => $connected,
             'flavor' => 'laravel',
             'receiver_version' => Client::VERSION,
             'protocol_supported' => ['2.1', '2.0'],
@@ -23,6 +50,7 @@ class ReceiverController
                 'post.upsert', 'post.set_state', 'post.fetch', 'post.find',
                 'site.resolve_url', 'connection.rotate', 'fields_mask',
             ],
+            'warnings' => $warnings,
             'time' => now()->toIso8601String(),
         ]);
     }

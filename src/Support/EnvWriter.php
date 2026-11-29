@@ -31,6 +31,11 @@ final class EnvWriter
 
     private static function quote(string $value): string
     {
-        return preg_match('/[\s#"\']/', $value) ? '"'.addcslashes($value, '"\\').'"' : $value;
+        // Bắt buộc quote khi có \ (vd. App\Models\Post) — dotenv coi \M là escape → site 500 im lặng.
+        if (preg_match('/[\s#"\'\\\\]/', $value)) {
+            return '"'.addcslashes($value, '"\\').'"';
+        }
+
+        return $value;
     }
 }
