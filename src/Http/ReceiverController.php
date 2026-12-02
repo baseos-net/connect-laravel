@@ -6,6 +6,7 @@ use BaseOS\Connect\Client;
 use BaseOS\Connect\Contracts\ContentHandler;
 use BaseOS\Connect\Exceptions\ReceiverException;
 use BaseOS\Connect\Support\CredentialStore;
+use BaseOS\Connect\Support\SiteSchema;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -52,7 +53,8 @@ class ReceiverController
             'protocol_supported' => ['2.1', '2.0'],
             'features' => [
                 'post.upsert', 'post.set_state', 'post.fetch', 'post.find',
-                'site.resolve_url', 'connection.rotate', 'fields_mask', 'multi_connection',
+                'site.resolve_url', 'site.schema', 'connection.rotate', 'fields_mask',
+                'multi_connection', 'apply_report',
             ],
             'warnings' => $warnings,
             'time' => now()->toIso8601String(),
@@ -92,6 +94,9 @@ class ReceiverController
                 'site.resolve_url' => method_exists($handler, 'resolveUrl')
                     ? $handler->resolveUrl($data)
                     : throw new ReceiverException('protocol.unsupported_command', 'Handler không hỗ trợ site.resolve_url.'),
+                'site.schema' => method_exists($handler, 'schema')
+                    ? $handler->schema($data)
+                    : SiteSchema::describe(),
                 'connection.rotate' => method_exists($handler, 'rotateSecret')
                     ? $handler->rotateSecret($data + ['_connection_id' => $connectionId])
                     : $this->rotateInMemory($data, $connectionId),

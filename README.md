@@ -56,6 +56,8 @@ Only real table columns are written (`title`, `slug`, `content`, …). Map field
 
 From **1.1.0**, pairing **upserts** into `storage/app/baseos-connect/credentials.json` keyed by `connection_id`. Each BaseOS project keeps its own connection; re-pairing brand B does **not** wipe brand A. Inbound `POST /baseos/commands` resolves the secret via header `baseos-connection`.
 
+From **1.2.0**, `site.schema` returns suggested `field_map` / storage profile (read-only). Upsert snapshots may include `apply: { has_title, has_body, has_featured, warnings }` so BaseOS can soft-warn empty publishes.
+
 ```bash
 php artisan baseos:connect --site=https://brand-a.com
 php artisan baseos:connect --site=https://brand-b.com
@@ -63,7 +65,7 @@ php artisan baseos:connections
 php artisan baseos:doctor
 ```
 
-Set `settings.defaults.project_id` on each BaseOS connection so publishes land in the right tenant row.
+Set `settings.defaults.project_id` on each BaseOS connection so publishes land in the right tenant row. Use BaseOS **Cấu hình đăng bài → Ánh xạ trường** (or custom `ContentHandler`) so title/body/media land in real CMS columns — not only `project_id`.
 
 **Security:** BaseOS calls `POST {APP_URL}/baseos/commands` (Standard Webhooks HMAC). Sites can only pair to a BaseOS project that owns the same domain.
 

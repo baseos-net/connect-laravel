@@ -299,6 +299,22 @@ class EloquentContentHandler implements ContentHandler
     {
         $pattern = (string) config('baseos-connect.eloquent.url', '/{slug}');
         $path = preg_replace_callback('/\{(\w+)\}/', fn ($m) => (string) ($model->{$m[1]} ?? $model->getKey()), $pattern);
+        $columns = $this->columns($model);
+        $map = (array) config('baseos-connect.eloquent.map', []);
+        $titleCol = (string) ($map['title'] ?? 'title');
+        $bodyCol = (string) ($map['body_html'] ?? 'content');
+        $thumbCol = (string) ($map['featured_media.url'] ?? 'thumbnail');
+
+        $hasTitle = in_array($titleCol, $columns, true) && filled($model->{$titleCol} ?? null);
+        $hasBody = in_array($bodyCol, $columns, true) && filled($model->{$bodyCol} ?? null);
+        $hasFeatured = in_array($thumbCol, $columns, true) && filled($model->{$thumbCol} ?? null);
+        $warnings = [];
+        if (! $hasTitle && ! in_array($titleCol, $columns, true)) {
+            $warnings[] = "Cột title «{$titleCol}» không tồn tại trên bảng — kiểm tra field_map / eloquent.map.";
+        }
+        if (! $hasBody && ! in_array($bodyCol, $columns, true)) {
+            $warnings[] = "Cột body «{$bodyCol}» không tồn tại trên bảng — nội dung có thể trống. Dùng custom handler hoặc field_map đúng.";
+        }
 
         return [
             'remote_id' => (string) $model->getKey(),
@@ -307,6 +323,13 @@ class EloquentContentHandler implements ContentHandler
             'content_id' => $contentId,
             'modified_at' => optional($model->updated_at ?? null)->toIso8601String(),
             'found' => true,
+            'apply' => [
+                'storage_profile' => 'flat_eloquent',
+                'has_title' => $hasTitle,
+                'has_body' => $hasBody,
+                'has_featured' => $hasFeatured,
+                'warnings' => $warnings,
+            ],
         ];
     }
 }
