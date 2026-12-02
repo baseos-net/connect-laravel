@@ -2,7 +2,7 @@
   "name": "baseos/connect-laravel",
   "description": "BaseOS Connect for Laravel — one-command pairing, HMAC receiver, Eloquent publisher.",
   "type": "library",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "license": "MIT",
   "homepage": "https://baseos.net/connect",
   "support": {

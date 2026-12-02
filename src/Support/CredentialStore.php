@@ -172,7 +172,7 @@ final class CredentialStore
 
         $dir = dirname($path);
         if (! is_dir($dir)) {
-            @mkdir($dir, 0750, true);
+            @mkdir($dir, 0775, true);
         }
 
         $this->write([
@@ -258,7 +258,8 @@ final class CredentialStore
         $path = $this->path();
         $dir = dirname($path);
         if (! is_dir($dir)) {
-            if (! @mkdir($dir, 0750, true) && ! is_dir($dir)) {
+            // 0775: CLI (root/deploy) and PHP-FPM (www) must both read/write the hub store.
+            if (! @mkdir($dir, 0775, true) && ! is_dir($dir)) {
                 throw new \RuntimeException('Cannot create credential store directory: '.$dir);
             }
         }
@@ -272,10 +273,13 @@ final class CredentialStore
         if (@file_put_contents($tmp, $json.PHP_EOL, LOCK_EX) === false) {
             throw new \RuntimeException('Cannot write credential store: '.$path);
         }
-        @chmod($tmp, 0640);
+        // 0664 so the web user can read credentials written by root/CLI pair.
+        @chmod($tmp, 0664);
         if (! @rename($tmp, $path)) {
             @unlink($tmp);
             throw new \RuntimeException('Cannot replace credential store: '.$path);
         }
+        @chmod($path, 0664);
+        @chmod($dir, 0775);
     }
 }
