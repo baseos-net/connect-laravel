@@ -48,8 +48,22 @@ Only real table columns are written (`title`, `slug`, `content`, …). Map field
 |---------|---------|
 | `baseos:connect` | One-click device flow (`--site=`, `--api=`) |
 | `baseos:pair XXXX-XXXX` | Manual pairing fallback |
-| `baseos:doctor` | Health check |
+| `baseos:doctor` | Health check (all connections; `--connection=`) |
+| `baseos:connections` | List / remove stored credentials |
 | `baseos:install` | Publish config |
+
+#### Multi-brand hub (one Laravel, many domains)
+
+From **1.1.0**, pairing **upserts** into `storage/app/baseos-connect/credentials.json` keyed by `connection_id`. Each BaseOS project keeps its own connection; re-pairing brand B does **not** wipe brand A. Inbound `POST /baseos/commands` resolves the secret via header `baseos-connection`.
+
+```bash
+php artisan baseos:connect --site=https://brand-a.com
+php artisan baseos:connect --site=https://brand-b.com
+php artisan baseos:connections
+php artisan baseos:doctor
+```
+
+Set `settings.defaults.project_id` on each BaseOS connection so publishes land in the right tenant row.
 
 **Security:** BaseOS calls `POST {APP_URL}/baseos/commands` (Standard Webhooks HMAC). Sites can only pair to a BaseOS project that owns the same domain.
 
@@ -90,8 +104,13 @@ BASEOS_CONNECT_MODEL="App\\Models\\Post"
 |------|------|
 | `baseos:connect` | Kết nối một chạm |
 | `baseos:pair XXXX-XXXX` | Ghép bằng mã (dự phòng) |
-| `baseos:doctor` | Kiểm tra |
+| `baseos:doctor` | Kiểm tra (mọi connection; `--connection=`) |
+| `baseos:connections` | Liệt kê / gỡ credential |
 | `baseos:install` | Xuất cấu hình |
+
+#### Hub đa brand (một Laravel, nhiều domain)
+
+Từ **1.1.0**, mỗi lần `baseos:connect` **thêm/cập nhật** credential trong `storage/app/baseos-connect/credentials.json` theo `connection_id` — không ghi đè brand khác. Kiểm tra: `php artisan baseos:connections` · `baseos:doctor`. Trên BaseOS đặt `defaults.project_id` per connection để bài vào đúng tenant.
 
 **Bảo mật:** BaseOS gọi `POST {APP_URL}/baseos/commands` (HMAC). Website chỉ ghép được dự án sở hữu đúng tên miền.
 

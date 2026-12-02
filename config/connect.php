@@ -3,9 +3,17 @@
 return [
     // Máy chủ Base OS. `php artisan baseos:connect` tự ghi các biến dưới đây vào .env.
     'api_base' => env('BASEOS_CONNECT_API', 'https://baseos.net/api/connect/v1'),
+    // Single-slot BC (migrated into credentials store on first boot). Prefer the JSON store for hubs.
     'connection_id' => env('BASEOS_CONNECTION_ID'),
     'secret' => env('BASEOS_CONNECT_SECRET'),
     'protocol' => env('BASEOS_CONNECT_PROTOCOL', '2.1'),
+
+    /*
+    | Multi-connection hub: many BaseOS projects → one Laravel codebase / receiver.
+    | Pairing upserts into this JSON file keyed by connection_id (header baseos-connection).
+    | Empty path → storage/app/baseos-connect/credentials.json
+    */
+    'credentials_path' => env('BASEOS_CONNECT_CREDENTIALS_PATH'),
 
     // Base OS gửi lệnh đăng bài tới {APP_URL}{receiver_path}/commands (đã tắt CSRF, xác thực bằng chữ ký HMAC).
     'receiver_path' => env('BASEOS_CONNECT_RECEIVER_PATH', '/baseos'),

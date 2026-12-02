@@ -3,22 +3,24 @@
 namespace BaseOS\Connect\Console;
 
 use BaseOS\Connect\Client;
+use BaseOS\Connect\Support\CredentialStore;
 use Illuminate\Console\Command;
 
 class ConnectDoctorCommand extends Command
 {
-    protected $signature = 'baseos:doctor';
+    protected $signature = 'baseos:doctor {--connection= : Chỉ kiểm tra một connection_id}';
 
     protected $aliases = ['connect:doctor'];
 
-    protected $description = 'Kiểm tra kết nối BaseOS Connect';
+    protected $description = 'Kiểm tra kết nối BaseOS Connect (hỗ trợ hub nhiều connection)';
 
     public function handle(): int
     {
-        $id = (string) config('baseos-connect.connection_id');
-        $secret = (string) config('baseos-connect.secret');
+        /** @var CredentialStore $store */
+        $store = app(CredentialStore::class);
+        $all = $store->all();
 
-        if ($id === '' || $secret === '') {
+        if ($all === []) {
             $this->error('Chưa kết nối. Chạy: php artisan baseos:connect');
 
             return self::FAILURE;
@@ -32,19 +34,35 @@ class ConnectDoctorCommand extends Command
             }
         }
 
-        $site = rtrim((string) config('app.url'), '/');
-        $receiver = $site.'/'.ltrim((string) config('baseos-connect.receiver_path', '/baseos'), '/');
+        $filter = trim((string) $this->option('connection'));
+        if ($filter !== '') {
+            if (! isset($all[$filter])) {
+                $this->error('Không thấy connection_id='.$filter.' trong credential store.');
 
-        try {
-            $res = (new Client((string) config('baseos-connect.api_base')))->hello($id, $secret, $site, $receiver);
-        } catch (\Throwable $e) {
-            $this->error('Base OS từ chối: '.$e->getMessage());
-
-            return self::FAILURE;
+                return self::FAILURE;
+            }
+            $all = [$filter => $all[$filter]];
         }
 
-        $this->info('✓ Kết nối hoạt động (giao thức '.($res['protocol'] ?? '2.1').', trạng thái '.($res['status'] ?? '—').').');
+        $site = rtrim((string) config('app.url'), '/');
+        $receiver = $site.'/'.ltrim((string) config('baseos-connect.receiver_path', '/baseos'), '/');
+        $apiBase = (string) config('baseos-connect.api_base');
+        $failed = 0;
+
+        $this->line('  Credential store: '.$store->path().' ('.$store->count().' connection(s))');
         $this->line('  Địa chỉ nhận lệnh: '.$receiver.'/commands');
+
+        foreach ($all as $id => $row) {
+            $secret = (string) ($row['secret'] ?? '');
+            $api = (string) ($row['api_base'] ?? $apiBase);
+            try {
+                $res = (new Client($api !== '' ? $api : $apiBase))->hello($id, $secret, $site, $receiver);
+                $this->info('  ✓ '.$id.' — giao thức '.($res['protocol'] ?? '2.1').', trạng thái '.($res['status'] ?? '—'));
+            } catch (\Throwable $e) {
+                $failed++;
+                $this->error('  ✗ '.$id.' — '.$e->getMessage());
+            }
+        }
 
         $model = (string) config('baseos-connect.eloquent.model');
         if ($model === '') {
@@ -57,7 +75,11 @@ class ConnectDoctorCommand extends Command
             $this->line('  Model lưu bài: '.$model);
         }
 
-        return $envIssues === [] ? self::SUCCESS : self::FAILURE;
+        if ($envIssues !== [] || $failed > 0) {
+            return self::FAILURE;
+        }
+
+        return self::SUCCESS;
     }
 
     /**

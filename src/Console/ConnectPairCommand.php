@@ -3,7 +3,7 @@
 namespace BaseOS\Connect\Console;
 
 use BaseOS\Connect\Client;
-use BaseOS\Connect\Support\EnvWriter;
+use BaseOS\Connect\Support\CredentialStore;
 use Illuminate\Console\Command;
 
 /**
@@ -31,20 +31,19 @@ class ConnectPairCommand extends Command
             return self::FAILURE;
         }
 
-        $values = [
-            'BASEOS_CONNECT_API' => $client->api(),
-            'BASEOS_CONNECTION_ID' => (string) ($data['connection_id'] ?? ''),
-            'BASEOS_CONNECT_SECRET' => (string) ($data['secret'] ?? ''),
-            'BASEOS_CONNECT_PROTOCOL' => (string) ($data['protocol'] ?? '2.1'),
-        ];
-        if (EnvWriter::put(base_path('.env'), $values)) {
-            $this->info('✓ Đã kết nối và ghi cấu hình vào .env.');
-        } else {
-            $this->info('✓ Đã kết nối. Thêm vào .env:');
-            foreach ($values as $k => $v) {
-                $this->line("{$k}={$v}");
-            }
-        }
+        $connectionId = (string) ($data['connection_id'] ?? '');
+        $secret = (string) ($data['secret'] ?? '');
+
+        /** @var CredentialStore $store */
+        $store = app(CredentialStore::class);
+        $store->upsertFromPair([
+            'connection_id' => $connectionId,
+            'secret' => $secret,
+            'protocol' => (string) ($data['protocol'] ?? '2.1'),
+            'api_base' => $client->api(),
+        ], writeEnv: true);
+
+        $this->info('✓ Đã kết nối và lưu credential (connection_id='.$connectionId.'). Tổng: '.$store->count().' connection(s).');
 
         return self::SUCCESS;
     }

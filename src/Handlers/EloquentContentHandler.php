@@ -217,8 +217,27 @@ class EloquentContentHandler implements ContentHandler
             throw new ReceiverException('post.invalid', 'new_secret không hợp lệ.');
         }
 
-        $envPath = base_path('.env');
-        EnvWriter::put($envPath, ['BASEOS_CONNECT_SECRET' => $new]);
+        $connectionId = trim((string) ($data['_connection_id']
+            ?? request()->attributes->get(\BaseOS\Connect\Support\CredentialStore::ATTR_CONNECTION_ID, '')
+            ?? config('baseos-connect.connection_id', '')));
+
+        /** @var \BaseOS\Connect\Support\CredentialStore $store */
+        $store = app(\BaseOS\Connect\Support\CredentialStore::class);
+
+        if ($connectionId !== '') {
+            $store->put(
+                $connectionId,
+                $new,
+                (string) config('baseos-connect.protocol', '2.1'),
+                (string) config('baseos-connect.api_base', '') ?: null,
+            );
+        }
+
+        // Single-slot .env: only rewrite when hub has one connection (multi-cred lives in JSON store).
+        if ($store->count() <= 1) {
+            EnvWriter::put(base_path('.env'), ['BASEOS_CONNECT_SECRET' => $new]);
+        }
+
         config(['baseos-connect.secret' => $new]);
 
         return ['ok' => true, 'rotated' => true];

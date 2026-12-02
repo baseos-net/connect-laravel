@@ -3,7 +3,7 @@
 namespace BaseOS\Connect\Console;
 
 use BaseOS\Connect\Client;
-use BaseOS\Connect\Support\EnvWriter;
+use BaseOS\Connect\Support\CredentialStore;
 use Illuminate\Console\Command;
 
 /**
@@ -86,31 +86,41 @@ class ConnectCommand extends Command
     /** @param  array<string, mixed>  $cred */
     private function finish(Client $client, array $cred, string $site, string $receiver): int
     {
-        $values = [
-            'BASEOS_CONNECT_API' => (string) ($cred['api_url'] ?? $client->api()),
-            'BASEOS_CONNECTION_ID' => (string) ($cred['connection_id'] ?? ''),
-            'BASEOS_CONNECT_SECRET' => (string) ($cred['secret'] ?? ''),
-            'BASEOS_CONNECT_PROTOCOL' => (string) ($cred['protocol'] ?? '2.1'),
-        ];
-
-        $written = ! $this->option('print') && EnvWriter::put(base_path('.env'), $values);
+        $connectionId = (string) ($cred['connection_id'] ?? '');
+        $secret = (string) ($cred['secret'] ?? '');
+        $api = (string) ($cred['api_url'] ?? $client->api());
+        $protocol = (string) ($cred['protocol'] ?? '2.1');
         $project = (string) data_get($cred, 'project.name', '');
 
+        if ($this->option('print')) {
+            $this->info('  ✓ Đã kết nối'.($project !== '' ? ' với dự án «'.$project.'»' : '').'.');
+            $this->line('  Thêm / cập nhật (khóa bí mật chỉ hiện một lần):');
+            $this->line('  BASEOS_CONNECT_API='.$api);
+            $this->line('  BASEOS_CONNECTION_ID='.$connectionId);
+            $this->line('  BASEOS_CONNECT_SECRET='.$secret);
+            $this->line('  BASEOS_CONNECT_PROTOCOL='.$protocol);
+            $this->line('  (Hub đa brand: chạy không --print để upsert vào credentials store.)');
+
+            return self::SUCCESS;
+        }
+
+        /** @var CredentialStore $store */
+        $store = app(CredentialStore::class);
+        $store->upsertFromPair([
+            'connection_id' => $connectionId,
+            'secret' => $secret,
+            'protocol' => $protocol,
+            'api_base' => $api,
+        ], writeEnv: true);
+
         $this->info('  ✓ Đã kết nối'.($project !== '' ? ' với dự án «'.$project.'»' : '').'.');
-        if ($written) {
-            $this->line('  Đã ghi cấu hình vào .env.');
-            if (app()->configurationIsCached()) {
-                $this->call('config:clear');
-            }
-        } else {
-            $this->line('  Thêm vào .env (khóa bí mật chỉ hiện một lần):');
-            foreach ($values as $k => $v) {
-                $this->line("  {$k}={$v}");
-            }
+        $this->line('  Đã lưu credential (connection_id='.$connectionId.'). Tổng: '.$store->count().' connection(s).');
+        if (app()->configurationIsCached()) {
+            $this->call('config:clear');
         }
 
         try {
-            (new Client($values['BASEOS_CONNECT_API']))->hello($values['BASEOS_CONNECTION_ID'], $values['BASEOS_CONNECT_SECRET'], $site, $receiver);
+            (new Client($api))->hello($connectionId, $secret, $site, $receiver);
         } catch (\Throwable $e) {
             $this->warn('  Base OS chưa gọi được website ('.$e->getMessage().') — kiểm tra lại sau bằng php artisan baseos:doctor.');
         }

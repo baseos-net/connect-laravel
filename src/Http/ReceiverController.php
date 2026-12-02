@@ -5,6 +5,7 @@ namespace BaseOS\Connect\Http;
 use BaseOS\Connect\Client;
 use BaseOS\Connect\Contracts\ContentHandler;
 use BaseOS\Connect\Exceptions\ReceiverException;
+use BaseOS\Connect\Support\CredentialStore;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -13,7 +14,9 @@ class ReceiverController
 {
     public function health(): JsonResponse
     {
-        $connected = filled(config('baseos-connect.connection_id'));
+        /** @var CredentialStore $store */
+        $store = app(CredentialStore::class);
+        $connected = $store->hasAny();
         $model = (string) config('baseos-connect.eloquent.model');
         $warnings = [];
         if (! $connected) {
@@ -43,12 +46,13 @@ class ReceiverController
         return response()->json([
             'ok' => $connected,
             'connected' => $connected,
+            'connection_count' => $store->count(),
             'flavor' => 'laravel',
             'receiver_version' => Client::VERSION,
             'protocol_supported' => ['2.1', '2.0'],
             'features' => [
                 'post.upsert', 'post.set_state', 'post.fetch', 'post.find',
-                'site.resolve_url', 'connection.rotate', 'fields_mask',
+                'site.resolve_url', 'connection.rotate', 'fields_mask', 'multi_connection',
             ],
             'warnings' => $warnings,
             'time' => now()->toIso8601String(),
@@ -72,10 +76,13 @@ class ReceiverController
             ]]);
         }
 
+        $connectionId = (string) $request->attributes->get(CredentialStore::ATTR_CONNECTION_ID, '');
+        $secret = (string) config('baseos-connect.secret');
+
         try {
             $result = match ($type) {
                 'site.health' => $this->health()->getData(true),
-                'site.verify' => ['challenge_signature' => hash_hmac('sha256', (string) ($data['challenge'] ?? ''), (string) config('baseos-connect.secret'))],
+                'site.verify' => ['challenge_signature' => hash_hmac('sha256', (string) ($data['challenge'] ?? ''), $secret)],
                 'post.upsert' => $handler->upsert($data),
                 'post.set_state' => $handler->setState((string) ($data['remote_id'] ?? ''), (string) ($data['state'] ?? 'draft')),
                 'post.fetch' => $handler->fetch((string) ($data['remote_id'] ?? '')),
@@ -86,8 +93,8 @@ class ReceiverController
                     ? $handler->resolveUrl($data)
                     : throw new ReceiverException('protocol.unsupported_command', 'Handler không hỗ trợ site.resolve_url.'),
                 'connection.rotate' => method_exists($handler, 'rotateSecret')
-                    ? $handler->rotateSecret($data)
-                    : $this->rotateInMemory($data),
+                    ? $handler->rotateSecret($data + ['_connection_id' => $connectionId])
+                    : $this->rotateInMemory($data, $connectionId),
                 default => throw new ReceiverException('protocol.unsupported_command', 'Lệnh không hỗ trợ: '.$type),
             };
             $response = ['id' => $id, 'ok' => true, 'result' => $result];
@@ -110,14 +117,24 @@ class ReceiverController
     }
 
     /** @param  array<string, mixed>  $data */
-    protected function rotateInMemory(array $data): array
+    protected function rotateInMemory(array $data, string $connectionId = ''): array
     {
         $new = (string) ($data['new_secret'] ?? '');
         if ($new === '' || strlen($new) < 16) {
             throw new ReceiverException('post.invalid', 'new_secret không hợp lệ.');
         }
+
+        if ($connectionId !== '') {
+            app(CredentialStore::class)->put(
+                $connectionId,
+                $new,
+                (string) config('baseos-connect.protocol', '2.1'),
+                (string) config('baseos-connect.api_base', '') ?: null,
+            );
+        }
+
         config(['baseos-connect.secret' => $new]);
 
-        return ['ok' => true, 'rotated' => true, 'persisted' => false];
+        return ['ok' => true, 'rotated' => true, 'persisted' => $connectionId !== ''];
     }
 }
