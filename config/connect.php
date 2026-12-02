@@ -38,9 +38,9 @@ return [
             'seo.description' => 'meta_description',
             'featured_media.url' => 'thumbnail',
         ],
-        // Giá trị cố định ghi mọi bài (vd. source=baseos) — không ghi đè map/content.
+        // Giá trị cố định ghi mọi bài (vd. project_id cho hub) — không ghi đè map/content.
         'constants' => [
-            // 'source' => 'baseos',
+            // 'project_id' => 5,
         ],
         // Scope tenant / multi-site (WHERE khi find/resolve + ghi khi upsert).
         'scope' => [

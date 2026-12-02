@@ -64,9 +64,7 @@ final class SiteSchema
             'fillable' => array_values(array_slice($fillable, 0, 80)),
             'contract_writable' => $writable,
             'suggested_field_map' => $suggestedFieldMap,
-            'suggested_defaults' => array_filter([
-                'source' => 'baseos',
-            ]),
+            'suggested_defaults' => [],
             'url_pattern' => (string) config('baseos-connect.eloquent.url', '/{slug}'),
             'notes' => $customHandler
                 ? ['Website dùng ContentHandler tùy chỉnh — field_map phẳng có thể không đủ cho translations/SEO/media.']
