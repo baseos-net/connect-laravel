@@ -45,6 +45,7 @@ class VerifySignature
         }
 
         $request->attributes->set(CredentialStore::ATTR_CONNECTION_ID, $resolved['id']);
+        $request->attributes->set(CredentialStore::ATTR_SECRET, $resolved['secret']);
 
         // Keep runtime config aligned for handlers that still read config('baseos-connect.secret').
         config([

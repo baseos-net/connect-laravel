@@ -41,12 +41,13 @@ class ConnectConnectionsCommand extends Command
             $secret = (string) ($row['secret'] ?? '');
             $rows[] = [
                 $id,
+                (string) ($row['site_url'] ?? '— (ghép lại với --site)'),
                 $secret !== '' ? substr($secret, 0, 4).'…'.substr($secret, -4) : '(empty)',
                 (string) ($row['protocol'] ?? '—'),
                 (string) ($row['updated_at'] ?? '—'),
             ];
         }
-        $this->table(['connection_id', 'secret', 'protocol', 'updated_at'], $rows);
+        $this->table(['connection_id', 'site_url', 'secret', 'protocol', 'updated_at'], $rows);
 
         return self::SUCCESS;
     }

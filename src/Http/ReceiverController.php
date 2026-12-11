@@ -69,7 +69,11 @@ class ReceiverController
         $data = (array) ($envelope['data'] ?? []);
         $idem = (string) ($envelope['idempotency_key'] ?? '');
 
-        if ($idem !== '' && ($cached = Cache::get('baseos-connect:idem:'.$idem))) {
+        // Idempotency theo từng connection: cùng key ở hai website không được trả nhầm kết quả của nhau.
+        $connectionId = (string) $request->attributes->get(CredentialStore::ATTR_CONNECTION_ID, '');
+        $idemKey = $idem !== '' ? $this->idempotencyCacheKey($connectionId, $idem) : '';
+
+        if ($idemKey !== '' && ($cached = Cache::get($idemKey))) {
             return response()->json($cached);
         }
         if (! empty($envelope['expires_at']) && strtotime((string) $envelope['expires_at']) < time()) {
@@ -78,8 +82,8 @@ class ReceiverController
             ]]);
         }
 
-        $connectionId = (string) $request->attributes->get(CredentialStore::ATTR_CONNECTION_ID, '');
-        $secret = (string) config('baseos-connect.secret');
+        // Secret của đúng connection đã xác thực chữ ký (không dùng secret đơn của config).
+        $secret = (string) ($request->attributes->get(CredentialStore::ATTR_SECRET) ?: config('baseos-connect.secret'));
 
         try {
             $result = match ($type) {
@@ -114,11 +118,16 @@ class ReceiverController
             ]];
         }
 
-        if ($idem !== '' && $response['ok']) {
-            Cache::put('baseos-connect:idem:'.$idem, $response, now()->addDay());
+        if ($idemKey !== '' && $response['ok']) {
+            Cache::put($idemKey, $response, now()->addDay());
         }
 
         return response()->json($response);
+    }
+
+    protected function idempotencyCacheKey(string $connectionId, string $idem): string
+    {
+        return 'baseos-connect:idem:'.hash('sha256', $connectionId.'|'.$idem);
     }
 
     /** @param  array<string, mixed>  $data */

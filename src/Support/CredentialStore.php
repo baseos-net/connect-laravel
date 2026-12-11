@@ -6,11 +6,20 @@ namespace BaseOS\Connect\Support;
  * Multi-connection credentials for shared Laravel hubs (many BaseOS projects → one codebase).
  *
  * Storage: JSON under storage/app/baseos-connect/credentials.json (configurable).
+ *
+ * Mỗi connection lưu kèm site_url + receiver_url (1.3.0): hello / baseos:doctor dùng đúng
+ * địa chỉ của từng website, không suy ra từ APP_URL dùng chung.
+ *
+ * Ghi file dùng khóa flock (credentials.json.lock) để pair (CLI) và rotate (PHP-FPM)
+ * chạy song song không làm mất cập nhật của nhau.
+ *
  * BC: if the file is empty, fall back to BASEOS_CONNECTION_ID + BASEOS_CONNECT_SECRET from config/env.
  */
 final class CredentialStore
 {
     public const ATTR_CONNECTION_ID = 'baseos.connection_id';
+
+    public const ATTR_SECRET = 'baseos.secret';
 
     private bool $booted = false;
 
@@ -33,7 +42,7 @@ final class CredentialStore
     }
 
     /**
-     * @return array<string, array{secret: string, protocol?: string, api_base?: string, updated_at?: string}>
+     * @return array<string, array{secret: string, protocol?: string, api_base?: string, site_url?: string, receiver_url?: string, updated_at?: string}>
      */
     public function all(): array
     {
@@ -54,7 +63,7 @@ final class CredentialStore
     }
 
     /**
-     * @return array{secret: string, protocol?: string, api_base?: string, updated_at?: string}|null
+     * @return array{secret: string, protocol?: string, api_base?: string, site_url?: string, receiver_url?: string, updated_at?: string}|null
      */
     public function get(string $connectionId): ?array
     {
@@ -73,6 +82,23 @@ final class CredentialStore
         $secret = is_array($row) ? (string) ($row['secret'] ?? '') : '';
 
         return $secret !== '' ? $secret : null;
+    }
+
+    /** Website (site_url) đã ghép với connection này; null với kết nối cũ chưa có thông tin. */
+    public function siteUrl(string $connectionId): ?string
+    {
+        $row = $this->get($connectionId);
+        $site = is_array($row) ? trim((string) ($row['site_url'] ?? '')) : '';
+
+        return $site !== '' ? $site : null;
+    }
+
+    public function receiverUrl(string $connectionId): ?string
+    {
+        $row = $this->get($connectionId);
+        $receiver = is_array($row) ? trim((string) ($row['receiver_url'] ?? '')) : '';
+
+        return $receiver !== '' ? $receiver : null;
     }
 
     /**
@@ -108,6 +134,8 @@ final class CredentialStore
         #[\SensitiveParameter] string $secret,
         ?string $protocol = null,
         ?string $apiBase = null,
+        ?string $siteUrl = null,
+        ?string $receiverUrl = null,
     ): void {
         $connectionId = trim($connectionId);
         if ($connectionId === '' || $secret === '') {
@@ -115,35 +143,42 @@ final class CredentialStore
         }
 
         $this->boot();
-        $data = $this->read();
-        $connections = is_array($data['connections'] ?? null) ? $data['connections'] : [];
-        $prev = is_array($connections[$connectionId] ?? null) ? $connections[$connectionId] : [];
+        $this->withLock(function () use ($connectionId, $secret, $protocol, $apiBase, $siteUrl, $receiverUrl): void {
+            $data = $this->read();
+            $connections = is_array($data['connections'] ?? null) ? $data['connections'] : [];
+            $prev = is_array($connections[$connectionId] ?? null) ? $connections[$connectionId] : [];
 
-        $connections[$connectionId] = array_filter([
-            'secret' => $secret,
-            'protocol' => $protocol ?? ($prev['protocol'] ?? null),
-            'api_base' => $apiBase ?? ($prev['api_base'] ?? null),
-            'updated_at' => now()->toIso8601String(),
-        ], static fn ($v) => $v !== null && $v !== '');
+            $connections[$connectionId] = array_filter([
+                'secret' => $secret,
+                'protocol' => $protocol ?? ($prev['protocol'] ?? null),
+                'api_base' => $apiBase ?? ($prev['api_base'] ?? null),
+                'site_url' => $siteUrl ?? ($prev['site_url'] ?? null),
+                'receiver_url' => $receiverUrl ?? ($prev['receiver_url'] ?? null),
+                'updated_at' => now()->toIso8601String(),
+            ], static fn ($v) => $v !== null && $v !== '');
 
-        $data['version'] = 1;
-        $data['connections'] = $connections;
-        $this->write($data);
+            $data['version'] = 2;
+            $data['connections'] = $connections;
+            $this->write($data);
+        });
     }
 
     public function remove(string $connectionId): bool
     {
         $this->boot();
-        $data = $this->read();
-        $connections = is_array($data['connections'] ?? null) ? $data['connections'] : [];
-        if (! isset($connections[$connectionId])) {
-            return false;
-        }
-        unset($connections[$connectionId]);
-        $data['connections'] = $connections;
-        $this->write($data);
 
-        return true;
+        return (bool) $this->withLock(function () use ($connectionId): bool {
+            $data = $this->read();
+            $connections = is_array($data['connections'] ?? null) ? $data['connections'] : [];
+            if (! isset($connections[$connectionId])) {
+                return false;
+            }
+            unset($connections[$connectionId]);
+            $data['connections'] = $connections;
+            $this->write($data);
+
+            return true;
+        });
     }
 
     /**
@@ -156,36 +191,31 @@ final class CredentialStore
         }
         $this->booted = true;
 
-        $path = $this->path();
-        if (is_file($path)) {
-            $data = $this->read();
-            if (! empty($data['connections']) && is_array($data['connections'])) {
-                return;
-            }
-        }
-
         $id = (string) config('baseos-connect.connection_id', '');
         $secret = (string) config('baseos-connect.secret', '');
         if ($id === '' || $secret === '') {
             return;
         }
 
-        $dir = dirname($path);
-        if (! is_dir($dir)) {
-            @mkdir($dir, 0775, true);
-        }
+        $this->withLock(function () use ($id, $secret): void {
+            $data = $this->read();
+            if (! empty($data['connections']) && is_array($data['connections'])) {
+                return;
+            }
 
-        $this->write([
-            'version' => 1,
-            'connections' => [
-                $id => array_filter([
-                    'secret' => $secret,
-                    'protocol' => (string) config('baseos-connect.protocol', '2.1') ?: null,
-                    'api_base' => (string) config('baseos-connect.api_base', '') ?: null,
-                    'updated_at' => now()->toIso8601String(),
-                ], static fn ($v) => $v !== null && $v !== ''),
-            ],
-        ]);
+            // Kết nối 1 slot cũ (env) không có site_url — baseos:doctor sẽ yêu cầu ghép lại với --site.
+            $this->write([
+                'version' => 2,
+                'connections' => [
+                    $id => array_filter([
+                        'secret' => $secret,
+                        'protocol' => (string) config('baseos-connect.protocol', '2.1') ?: null,
+                        'api_base' => (string) config('baseos-connect.api_base', '') ?: null,
+                        'updated_at' => now()->toIso8601String(),
+                    ], static fn ($v) => $v !== null && $v !== ''),
+                ],
+            ]);
+        });
     }
 
     /**
@@ -193,7 +223,7 @@ final class CredentialStore
      * Does not overwrite BASEOS_CONNECTION_ID / SECRET once the store already has other ids
      * (avoids clobbering the “primary” env slot used by older tooling).
      *
-     * @param  array{connection_id: string, secret: string, protocol?: string, api_base?: string}  $cred
+     * @param  array{connection_id: string, secret: string, protocol?: string, api_base?: string, site_url?: string, receiver_url?: string}  $cred
      */
     public function upsertFromPair(array $cred, bool $writeEnv = true): void
     {
@@ -201,9 +231,11 @@ final class CredentialStore
         $secret = (string) ($cred['secret'] ?? '');
         $protocol = (string) ($cred['protocol'] ?? '2.1');
         $apiBase = (string) ($cred['api_base'] ?? config('baseos-connect.api_base', ''));
+        $siteUrl = trim((string) ($cred['site_url'] ?? '')) ?: null;
+        $receiverUrl = trim((string) ($cred['receiver_url'] ?? '')) ?: null;
 
         $beforeCount = $this->count();
-        $this->put($id, $secret, $protocol, $apiBase !== '' ? $apiBase : null);
+        $this->put($id, $secret, $protocol, $apiBase !== '' ? $apiBase : null, $siteUrl, $receiverUrl);
 
         config([
             'baseos-connect.protocol' => $protocol,
@@ -235,21 +267,61 @@ final class CredentialStore
     }
 
     /**
+     * Khóa độc quyền cho thao tác đọc-sửa-ghi. Không gọi lồng nhau (boot/put/remove).
+     *
+     * @template T
+     *
+     * @param  callable(): T  $fn
+     * @return T
+     */
+    private function withLock(callable $fn): mixed
+    {
+        $path = $this->path();
+        $dir = dirname($path);
+        if (! is_dir($dir)) {
+            // 0775: CLI (root/deploy) and PHP-FPM (www) must both read/write the hub store.
+            if (! @mkdir($dir, 0775, true) && ! is_dir($dir)) {
+                throw new \RuntimeException('Cannot create credential store directory: '.$dir);
+            }
+        }
+
+        $lockPath = $path.'.lock';
+        $isNew = ! is_file($lockPath);
+        $handle = @fopen($lockPath, 'c');
+        if ($handle === false) {
+            throw new \RuntimeException('Cannot open credential store lock: '.$lockPath);
+        }
+        if ($isNew) {
+            // CLI (root) và PHP-FPM (www) đều phải mở được khóa.
+            @chmod($lockPath, 0666);
+        }
+
+        try {
+            flock($handle, LOCK_EX);
+
+            return $fn();
+        } finally {
+            flock($handle, LOCK_UN);
+            fclose($handle);
+        }
+    }
+
+    /**
      * @return array{version?: int, connections?: array<string, mixed>}
      */
     private function read(): array
     {
         $path = $this->path();
         if (! is_file($path)) {
-            return ['version' => 1, 'connections' => []];
+            return ['version' => 2, 'connections' => []];
         }
         $raw = @file_get_contents($path);
         if ($raw === false || $raw === '') {
-            return ['version' => 1, 'connections' => []];
+            return ['version' => 2, 'connections' => []];
         }
         $decoded = json_decode($raw, true);
 
-        return is_array($decoded) ? $decoded : ['version' => 1, 'connections' => []];
+        return is_array($decoded) ? $decoded : ['version' => 2, 'connections' => []];
     }
 
     /** @param  array{version?: int, connections?: array<string, mixed>}  $data */

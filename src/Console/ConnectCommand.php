@@ -4,15 +4,21 @@ namespace BaseOS\Connect\Console;
 
 use BaseOS\Connect\Client;
 use BaseOS\Connect\Support\CredentialStore;
+use BaseOS\Connect\Console\Concerns\ResolvesConnectSite;
+use BaseOS\Connect\Support\SiteUrl;
 use Illuminate\Console\Command;
 
 /**
- * php artisan baseos:connect — mở link, bấm «Cho phép» trên Base OS, xong.
+ * php artisan baseos:connect — mở link, bấm «Cho phép», xong.
+ *
+ * Hub nhiều website (1.3.0): mỗi website ghép riêng bằng --site=https://ten-mien.com.
  */
 class ConnectCommand extends Command
 {
+    use ResolvesConnectSite;
+
     protected $signature = 'baseos:connect
-        {--site= : Địa chỉ website (mặc định APP_URL)}
+        {--site= : Địa chỉ website cần ghép (bắt buộc khi máy đã ghép website khác)}
         {--api= : Máy chủ Base OS (mặc định BASEOS_CONNECT_API)}
         {--no-browser : Không tự mở trình duyệt}
         {--print : Chỉ in biến môi trường, không ghi .env}';
@@ -21,11 +27,14 @@ class ConnectCommand extends Command
 
     public function handle(): int
     {
-        $site = rtrim((string) ($this->option('site') ?: config('app.url')), '/');
-        if ($site === '' || str_contains($site, 'localhost') && ! $this->option('site')) {
-            $this->warn('APP_URL đang là '.($site ?: '(trống)').'. Dùng --site=https://ten-mien-cua-ban.com nếu website đã có tên miền.');
+        /** @var CredentialStore $store */
+        $store = app(CredentialStore::class);
+
+        $site = $this->resolveConnectSite($store);
+        if ($site === null) {
+            return self::FAILURE;
         }
-        $receiver = $site.'/'.ltrim((string) config('baseos-connect.receiver_path', '/baseos'), '/');
+        $receiver = SiteUrl::receiverFor($site);
         $client = new Client((string) ($this->option('api') ?: config('baseos-connect.api_base')));
 
         try {
@@ -39,6 +48,7 @@ class ConnectCommand extends Command
         $link = (string) $device['verification_uri_complete'];
         $this->newLine();
         $this->line('  <fg=green;options=bold>BaseOS Connect</>');
+        $this->line('  Website: <options=bold>'.$site.'</>');
         $this->line('  Mở liên kết sau và bấm <options=bold>Cho phép kết nối</>:');
         $this->newLine();
         $this->line('  <href='.$link.'>'.$link.'</>');
@@ -78,7 +88,7 @@ class ConnectCommand extends Command
         }
 
         $this->newLine();
-        $this->error('Hết thời gian chờ. Chạy lại: php artisan baseos:connect');
+        $this->error('Hết thời gian chờ. Chạy lại: php artisan baseos:connect --site='.$site);
 
         return self::FAILURE;
     }
@@ -99,7 +109,7 @@ class ConnectCommand extends Command
             $this->line('  BASEOS_CONNECTION_ID='.$connectionId);
             $this->line('  BASEOS_CONNECT_SECRET='.$secret);
             $this->line('  BASEOS_CONNECT_PROTOCOL='.$protocol);
-            $this->line('  (Hub đa brand: chạy không --print để upsert vào credentials store.)');
+            $this->line('  (Hub đa website: chạy không --print để lưu vào credentials store.)');
 
             return self::SUCCESS;
         }
@@ -111,9 +121,11 @@ class ConnectCommand extends Command
             'secret' => $secret,
             'protocol' => $protocol,
             'api_base' => $api,
+            'site_url' => $site,
+            'receiver_url' => $receiver,
         ], writeEnv: true);
 
-        $this->info('  ✓ Đã kết nối'.($project !== '' ? ' với dự án «'.$project.'»' : '').'.');
+        $this->info('  ✓ Đã kết nối'.($project !== '' ? ' với dự án «'.$project.'»' : '').' — website '.$site.'.');
         $this->line('  Đã lưu credential (connection_id='.$connectionId.'). Tổng: '.$store->count().' connection(s).');
         if (app()->configurationIsCached()) {
             $this->call('config:clear');

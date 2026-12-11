@@ -58,12 +58,21 @@ From **1.1.0**, pairing **upserts** into `storage/app/baseos-connect/credentials
 
 From **1.2.0**, `site.schema` returns suggested `field_map` / storage profile (read-only). Upsert snapshots may include `apply: { has_title, has_body, has_featured, warnings }` so BaseOS can soft-warn empty publishes.
 
+From **1.3.0**, every connection stores its own `site_url` and `receiver_url` next to the secret:
+
+- **`--site` is required** once the machine already has a connection. Without it, `baseos:connect` / `baseos:pair` stop with an error instead of silently using `APP_URL` (a shared `APP_URL` makes every brand look like the same site and BaseOS replaces the previous connection).
+- `baseos:doctor` sends `hello` per connection using that connection's own `site_url`. A legacy connection without `site_url` is reported (re-pair it with `--site`) instead of being overwritten with `APP_URL`.
+- Inbound `site.verify` signs with the secret of the connection that was authenticated, and the idempotency cache is keyed per connection.
+- Credential writes use a file lock (`credentials.json.lock`), so a pair and a secret rotation running at the same time cannot drop each other's update.
+
 ```bash
 php artisan baseos:connect --site=https://brand-a.com
 php artisan baseos:connect --site=https://brand-b.com
-php artisan baseos:connections
-php artisan baseos:doctor
+php artisan baseos:connections   # shows site_url per connection
+php artisan baseos:doctor        # hello per connection
 ```
+
+Upgrading a hub from **1.0.x / 1.1.x / 1.2.x**: run `composer update baseos/connect-laravel`, then re-pair every brand once with `--site=` (the old single `.env` slot is imported as-is and has no `site_url`, so `baseos:doctor` asks you to re-pair it).
 
 Set `settings.defaults.project_id` on each BaseOS connection so publishes land in the right tenant row. Use BaseOS **Cấu hình đăng bài → Ánh xạ trường** (or custom `ContentHandler`) so title/body/media land in real CMS columns — not only `project_id`.
 
@@ -113,6 +122,15 @@ BASEOS_CONNECT_MODEL="App\\Models\\Post"
 #### Hub đa brand (một Laravel, nhiều domain)
 
 Từ **1.1.0**, mỗi lần `baseos:connect` **thêm/cập nhật** credential trong `storage/app/baseos-connect/credentials.json` theo `connection_id` — không ghi đè brand khác. Kiểm tra: `php artisan baseos:connections` · `baseos:doctor`. Trên BaseOS đặt `defaults.project_id` per connection để bài vào đúng tenant.
+
+Từ **1.3.0**, mỗi connection lưu thêm `site_url` và `receiver_url`:
+
+- **Bắt buộc `--site`** khi máy đã có ít nhất một connection. Thiếu `--site`, `baseos:connect` / `baseos:pair` dừng với thông báo lỗi thay vì âm thầm dùng `APP_URL` (APP_URL dùng chung làm mọi brand trông như cùng một website, và BaseOS sẽ thay thế kết nối cũ).
+- `baseos:doctor` gửi `hello` theo từng connection bằng `site_url` của chính connection đó. Kết nối cũ chưa có `site_url` sẽ được báo cáo (ghép lại bằng `--site`), không bị ghi đè bằng `APP_URL`.
+- Lệnh `site.verify` ký bằng secret của đúng connection đã xác thực; cache idempotency tách theo connection.
+- Ghi credential dùng khóa file (`credentials.json.lock`): pair và rotate chạy cùng lúc không làm mất cập nhật của nhau.
+
+Nâng cấp hub từ **1.0.x / 1.1.x / 1.2.x**: `composer update baseos/connect-laravel`, rồi ghép lại mỗi brand một lần kèm `--site=` (slot `.env` cũ được nhập nguyên trạng, không có `site_url`, nên `baseos:doctor` sẽ yêu cầu ghép lại).
 
 **Bảo mật:** BaseOS gọi `POST {APP_URL}/baseos/commands` (HMAC). Website chỉ ghép được dự án sở hữu đúng tên miền.
 

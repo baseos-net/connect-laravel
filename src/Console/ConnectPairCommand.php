@@ -4,13 +4,17 @@ namespace BaseOS\Connect\Console;
 
 use BaseOS\Connect\Client;
 use BaseOS\Connect\Support\CredentialStore;
+use BaseOS\Connect\Console\Concerns\ResolvesConnectSite;
+use BaseOS\Connect\Support\SiteUrl;
 use Illuminate\Console\Command;
 
 /**
- * Dự phòng: ghép bằng mã 8 ký tự tạo trên Base OS.
+ * Dự phòng: ghép bằng mã 8 ký tự tạo trên Base OS (hub: luôn kèm --site).
  */
 class ConnectPairCommand extends Command
 {
+    use ResolvesConnectSite;
+
     protected $signature = 'baseos:pair {code : Mã ghép XXXX-XXXX} {--site=} {--api=}';
 
     protected $aliases = ['connect:pair'];
@@ -19,8 +23,14 @@ class ConnectPairCommand extends Command
 
     public function handle(): int
     {
-        $site = rtrim((string) ($this->option('site') ?: config('app.url')), '/');
-        $receiver = $site.'/'.ltrim((string) config('baseos-connect.receiver_path', '/baseos'), '/');
+        /** @var CredentialStore $store */
+        $store = app(CredentialStore::class);
+
+        $site = $this->resolveConnectSite($store);
+        if ($site === null) {
+            return self::FAILURE;
+        }
+        $receiver = SiteUrl::receiverFor($site);
         $client = new Client((string) ($this->option('api') ?: config('baseos-connect.api_base')));
 
         try {
@@ -34,17 +44,24 @@ class ConnectPairCommand extends Command
         $connectionId = (string) ($data['connection_id'] ?? '');
         $secret = (string) ($data['secret'] ?? '');
 
-        /** @var CredentialStore $store */
-        $store = app(CredentialStore::class);
         $store->upsertFromPair([
             'connection_id' => $connectionId,
             'secret' => $secret,
             'protocol' => (string) ($data['protocol'] ?? '2.1'),
             'api_base' => $client->api(),
+            'site_url' => $site,
+            'receiver_url' => $receiver,
         ], writeEnv: true);
 
-        $this->info('✓ Đã kết nối và lưu credential (connection_id='.$connectionId.'). Tổng: '.$store->count().' connection(s).');
+        $this->info('✓ Đã kết nối website '.$site.' (connection_id='.$connectionId.'). Tổng: '.$store->count().' connection(s).');
+
+        try {
+            $client->hello($connectionId, $secret, $site, $receiver);
+        } catch (\Throwable $e) {
+            $this->warn('  Base OS chưa gọi được website ('.$e->getMessage().') — kiểm tra lại bằng php artisan baseos:doctor.');
+        }
 
         return self::SUCCESS;
     }
+
 }

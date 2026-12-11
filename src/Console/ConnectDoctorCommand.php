@@ -4,6 +4,7 @@ namespace BaseOS\Connect\Console;
 
 use BaseOS\Connect\Client;
 use BaseOS\Connect\Support\CredentialStore;
+use BaseOS\Connect\Support\SiteUrl;
 use Illuminate\Console\Command;
 
 class ConnectDoctorCommand extends Command
@@ -44,17 +45,30 @@ class ConnectDoctorCommand extends Command
             $all = [$filter => $all[$filter]];
         }
 
-        $site = rtrim((string) config('app.url'), '/');
-        $receiver = $site.'/'.ltrim((string) config('baseos-connect.receiver_path', '/baseos'), '/');
         $apiBase = (string) config('baseos-connect.api_base');
         $failed = 0;
+        $total = $store->count();
 
-        $this->line('  Credential store: '.$store->path().' ('.$store->count().' connection(s))');
-        $this->line('  Địa chỉ nhận lệnh: '.$receiver.'/commands');
+        $this->line('  Credential store: '.$store->path().' ('.$total.' connection(s))');
 
         foreach ($all as $id => $row) {
+            // Mỗi website dùng địa chỉ của chính nó. Không dùng APP_URL chung — tránh ghi đè website khác trên Base OS.
+            $site = trim((string) ($row['site_url'] ?? ''));
+            if ($site === '' && $total === 1) {
+                // BC: store một slot từ bản cũ (website duy nhất trên máy).
+                $site = rtrim((string) config('app.url'), '/');
+            }
+            if ($site === '') {
+                $failed++;
+                $this->error('  ✗ '.$id.' — chưa có site_url (kết nối cũ). Ghép lại: php artisan baseos:connect --site=https://ten-mien-cua-website.com');
+
+                continue;
+            }
+
+            $receiver = trim((string) ($row['receiver_url'] ?? '')) ?: SiteUrl::receiverFor($site);
             $secret = (string) ($row['secret'] ?? '');
             $api = (string) ($row['api_base'] ?? $apiBase);
+            $this->line('  · '.$id.' → '.$site);
             try {
                 $res = (new Client($api !== '' ? $api : $apiBase))->hello($id, $secret, $site, $receiver);
                 $this->info('  ✓ '.$id.' — giao thức '.($res['protocol'] ?? '2.1').', trạng thái '.($res['status'] ?? '—'));
