@@ -143,16 +143,31 @@ final class CredentialStore
         }
 
         $this->boot();
-        $this->withLock(function () use ($connectionId, $secret, $protocol, $apiBase, $siteUrl, $receiverUrl): void {
+        $normalizedSite = $siteUrl !== null && trim($siteUrl) !== '' ? SiteUrl::normalize($siteUrl) : null;
+
+        $this->withLock(function () use ($connectionId, $secret, $protocol, $apiBase, $siteUrl, $receiverUrl, $normalizedSite): void {
             $data = $this->read();
             $connections = is_array($data['connections'] ?? null) ? $data['connections'] : [];
             $prev = is_array($connections[$connectionId] ?? null) ? $connections[$connectionId] : [];
+
+            // Ghép lại cùng tên miền (site_url) → đè kết nối cũ của đúng tên miền đó, không để rác trong store.
+            if ($normalizedSite !== null) {
+                foreach ($connections as $existingId => $row) {
+                    if ($existingId === $connectionId || ! is_array($row)) {
+                        continue;
+                    }
+                    $existingSite = (string) ($row['site_url'] ?? '');
+                    if ($existingSite !== '' && SiteUrl::sameSite($existingSite, $normalizedSite)) {
+                        unset($connections[$existingId]);
+                    }
+                }
+            }
 
             $connections[$connectionId] = array_filter([
                 'secret' => $secret,
                 'protocol' => $protocol ?? ($prev['protocol'] ?? null),
                 'api_base' => $apiBase ?? ($prev['api_base'] ?? null),
-                'site_url' => $siteUrl ?? ($prev['site_url'] ?? null),
+                'site_url' => $normalizedSite ?? $siteUrl ?? ($prev['site_url'] ?? null),
                 'receiver_url' => $receiverUrl ?? ($prev['receiver_url'] ?? null),
                 'updated_at' => now()->toIso8601String(),
             ], static fn ($v) => $v !== null && $v !== '');

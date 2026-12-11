@@ -43,4 +43,36 @@ final class SiteUrl
 
         return rtrim($siteUrl, '/').'/'.$path;
     }
+
+    /**
+     * Hai URL thuộc cùng một website (bỏ www.; giữ cổng với localhost/127.0.0.1).
+     */
+    public static function sameSite(string $a, string $b): bool
+    {
+        $ka = self::scopeKey($a);
+        $kb = self::scopeKey($b);
+
+        return $ka !== null && $kb !== null && $ka === $kb;
+    }
+
+    public static function scopeKey(string $raw): ?string
+    {
+        $normalized = self::normalize($raw);
+        if ($normalized === null) {
+            return null;
+        }
+        $parts = parse_url($normalized) ?: [];
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        $host = preg_replace('/^www\./', '', $host) ?: $host;
+        if ($host === '') {
+            return null;
+        }
+        if (in_array($host, ['localhost', '127.0.0.1'], true)) {
+            $port = isset($parts['port']) ? ':'.$parts['port'] : '';
+
+            return $host.$port;
+        }
+
+        return $host;
+    }
 }

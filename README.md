@@ -61,6 +61,7 @@ From **1.2.0**, `site.schema` returns suggested `field_map` / storage profile (r
 From **1.3.0**, every connection stores its own `site_url` and `receiver_url` next to the secret:
 
 - **`--site` is required** once the machine already has a connection. Without it, `baseos:connect` / `baseos:pair` stop with an error instead of silently using `APP_URL` (a shared `APP_URL` makes every brand look like the same site and BaseOS replaces the previous connection).
+- **Re-pairing the same domain replaces its previous entry** (1.3.1): `CredentialStore::put()` removes any older `connection_id` with the same normalized host (stripping `www.`), so `credentials.json` never accumulates stale entries.
 - `baseos:doctor` sends `hello` per connection using that connection's own `site_url`. A legacy connection without `site_url` is reported (re-pair it with `--site`) instead of being overwritten with `APP_URL`.
 - Inbound `site.verify` signs with the secret of the connection that was authenticated, and the idempotency cache is keyed per connection.
 - Credential writes use a file lock (`credentials.json.lock`), so a pair and a secret rotation running at the same time cannot drop each other's update.
